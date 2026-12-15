@@ -89,6 +89,9 @@ export interface Recipe {
   ingredients: Ingredient[];
   steps: string[];
   tags: string[];
+  cuisine?: string;
+  dishType?: string;
+  difficulty?: "facile" | "media" | "impegnativa";
   language: RecipeLanguage;
   starred?: boolean;
   createdAt: string;
@@ -200,49 +203,48 @@ export interface ParsedQuery {
 export function parseSearchQuery(raw: string): ParsedQuery {
   if (!raw.trim()) return { must: [], should: [], mustNot: [], hasOperators: false };
 
-  // Normalizza: "not X" → "- X", "X or Y" → "X + Y"
-  let q = raw
-    .replace(/not\s+/gi, "- ")
-    .replace(/\s+or\s+/gi, " + ");
+  const must: string[] = [];
+  const should: string[][] = [];
+  const mustNot: string[] = [];
 
-  // Splitta per virgola/punto-virgola/virgola giapponese
-  const segments = q.split(/[,、;]+/).map((s) => s.trim()).filter(Boolean);
+  // Parole AND/OR/NOT e simboli legacy: virgola = AND, + = OR, - = NOT.
+  const normalized = raw
+    .replace(/[()]/g, " ")
+    .replace(/\\bAND\\b/gi, ",")
+    .replace(/\\bOR\\b/gi, " + ")
+    .replace(/\\bNOT\\s+/gi, " NOT ")
+    .replace(/\\s+-\\s+/g, " NOT ");
 
-  const must:    string[]   = [];
-  const should:  string[][] = [];
-  const mustNot: string[]   = [];
+  const addPositive = (value: string) => {
+    const cleaned = value.trim().replace(/^[-–+]\s*/, "").replace(/\s+/g, " ");
+    if (!cleaned) return;
+    const alternatives = cleaned.split(/\s*\+\s*/).map(x => x.trim()).filter(Boolean);
+    if (alternatives.length > 1) should.push(alternatives);
+    else must.push(cleaned);
+  };
 
-  for (const seg of segments) {
-    // Controlla se il segmento inizia con "-" (NOT)
-    if (/^[-–]/.test(seg)) {
-      const term = seg.replace(/^[-–]\s*/, "").trim();
-      if (term) mustNot.push(term);
-      continue;
+  const addNegative = (value: string) => {
+    value.split(/\s*(?:\+|\\bOR\\b|,|\\bAND\\b)\s*/i)
+      .map(x => x.trim().replace(/^[-–]\s*/, ""))
+      .filter(Boolean)
+      .forEach(x => mustNot.push(x));
+  };
+
+  for (const segment of normalized.split(/[,;、]+/)) {
+    const parts = segment.split(/\\bNOT\\b/i);
+    if (parts[0]?.trim()) {
+      if (/^\s*[-–]/.test(parts[0])) addNegative(parts[0]);
+      else addPositive(parts[0]);
     }
-
-    // Controlla se contiene "+" (OR group)
-    if (seg.includes("+")) {
-      const parts = seg.split("+").map((p) => {
-        // Ogni parte può iniziare con "-" (NOT nel gruppo OR — raro ma gestiamo)
-        const t = p.trim().replace(/^[-–]\s*/, "");
-        return t;
-      }).filter(Boolean);
-
-      if (parts.length >= 2) {
-        should.push(parts);
-      } else if (parts.length === 1) {
-        must.push(parts[0]);
-      }
-      continue;
-    }
-
-    // Termine semplice: AND
-    const term = seg.replace(/^[-–]\s*/, "").trim();
-    if (term) must.push(term);
+    for (const negative of parts.slice(1)) addNegative(negative);
   }
 
-  const hasOperators = mustNot.length > 0 || should.length > 0 || must.length > 1;
-  return { must, should, mustNot, hasOperators };
+  return {
+    must,
+    should,
+    mustNot,
+    hasOperators: mustNot.length > 0 || should.length > 0 || must.length > 1,
+  };
 }
 
 /** Legacy helper (backward compat) */
