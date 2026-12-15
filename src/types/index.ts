@@ -208,36 +208,30 @@ export function parseSearchQuery(raw: string): ParsedQuery {
   const mustNot: string[] = [];
 
   // Parole AND/OR/NOT e simboli legacy: virgola = AND, + = OR, - = NOT.
-  const normalized = raw
-    .replace(/[()]/g, " ")
-    .replace(/\bAND\b/gi, ",")
-    .replace(/\bOR\b/gi, " + ")
-    .replace(/\bNOT\s+/gi, " NOT ")
-    .replace(/\s+-\s+/g, " NOT ");
+  const chunks = raw.replace(/[()]/g, " ").split(/\s+\bNOT\b\s+|\s+-\s+/i);
+  const positive = chunks.shift() ?? "";
+  const negative = chunks.join(",");
 
-  const addPositive = (value: string) => {
-    const cleaned = value.trim().replace(/^[-–+]\s*/, "").replace(/\s+/g, " ");
-    if (!cleaned) return;
-    const alternatives = cleaned.split(/\s*\+\s*/).map(x => x.trim()).filter(Boolean);
-    if (alternatives.length > 1) should.push(alternatives);
-    else must.push(cleaned);
+  const parsePositive = (value: string) => {
+    value.split(/\s+\bAND\b\s+|[,;、]+/i).forEach(segment => {
+      const cleaned = segment.trim();
+      if (!cleaned) return;
+      const alternatives = cleaned.split(/\s+\bOR\b\s+|\s*\+\s*/i)
+        .map(term => term.trim()).filter(Boolean);
+      if (alternatives.length > 1) should.push(alternatives);
+      else if (alternatives.length === 1) must.push(alternatives[0]);
+    });
   };
 
-  const addNegative = (value: string) => {
-    value.split(/\s*(?:\+|\bOR\b|,|\bAND\b)\s*/i)
-      .map(x => x.trim().replace(/^[-–]\s*/, ""))
+  const parseNegative = (value: string) => {
+    value.split(/\s+\bAND\b\s+|\s+\bOR\b\s+|[,;、+]+/i)
+      .map(term => term.trim().replace(/^[-–]\s*/, ""))
       .filter(Boolean)
-      .forEach(x => mustNot.push(x));
+      .forEach(term => mustNot.push(term));
   };
 
-  for (const segment of normalized.split(/[,;、]+/)) {
-    const parts = segment.split(/\bNOT\b/i);
-    if (parts[0]?.trim()) {
-      if (/^\s*[-–]/.test(parts[0])) addNegative(parts[0]);
-      else addPositive(parts[0]);
-    }
-    for (const negative of parts.slice(1)) addNegative(negative);
-  }
+  parsePositive(positive);
+  parseNegative(negative);
 
   return {
     must,
