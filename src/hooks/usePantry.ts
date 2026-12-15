@@ -269,23 +269,32 @@ export function usePantry() {
     for (const ingredient of ingredients) {
       const amount = asNumber(ingredient.qty);
       if (amount === null || amount <= 0) continue;
-      const match = next.find(item => !item.deletedAt && item.quantity > 0 && ingredientMatch(item, ingredient));
-      if (!match) continue;
 
-      let decrement = amount * servingsFactor;
-      if (ingredient.unit === "g" && (match.unit === "g" || match.unit === "kg")) {
-        if (match.unit === "kg") decrement /= 1000;
-      } else if (ingredient.unit === "ml" && (match.unit === "ml" || match.unit === "l")) {
-        if (match.unit === "l") decrement /= 1000;
-      } else if (!ingredient.unit && match.unit === "pz") {
-        // Per ingredienti contati (uova, limoni, spicchi), la quantità è espressa in pezzi.
-      } else {
-        continue;
-      }
-      next = next.map(item => item.id === match.id
-        ? { ...item, quantity: Math.max(0, item.quantity - decrement), updatedAt: now }
-        : item
+      // Calcola le quantità base nell'unità dell'ingrediente e distribuisce
+      // il consumo tra frigo, dispensa e freezer se lo stesso alimento è in più posti.
+      let remaining = amount * servingsFactor;
+      const candidates = next.filter(item =>
+        !item.deletedAt && item.quantity > 0 && ingredientMatch(item, ingredient)
       );
+
+      for (const candidate of candidates) {
+        if (remaining <= 0) break;
+        let factor = 1;
+        if (ingredient.unit === "g" && candidate.unit === "kg") factor = 1000;
+        else if (ingredient.unit === "ml" && candidate.unit === "l") factor = 1000;
+        else if (ingredient.unit === "g" && candidate.unit !== "g" && candidate.unit !== "kg") continue;
+        else if (ingredient.unit === "ml" && candidate.unit !== "ml" && candidate.unit !== "l") continue;
+        else if (!ingredient.unit && candidate.unit !== "pz") continue;
+
+        const availableInRecipeUnit = candidate.quantity * factor;
+        const consumedInRecipeUnit = Math.min(remaining, availableInRecipeUnit);
+        const consumedInPantryUnit = consumedInRecipeUnit / factor;
+        next = next.map(item => item.id === candidate.id
+          ? { ...item, quantity: Math.max(0, item.quantity - consumedInPantryUnit), updatedAt: now }
+          : item
+        );
+        remaining -= consumedInRecipeUnit;
+      }
     }
     if (next.some((item, index) => item !== itemsRef.current[index])) persist(next);
   }, [persist]);
