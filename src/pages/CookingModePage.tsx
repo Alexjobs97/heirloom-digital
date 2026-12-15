@@ -95,12 +95,13 @@ export default function CookingModePage() {
   const { markCooked }      = useRecipes();
   const { consumeIngredients } = usePantry();
   const finishedRef = useRef(false);
-  const qsServings = parseInt(searchParams.get("servings") ?? "0") || null;
+  const qsServings = Number(searchParams.get("servings") ?? 0) || null;
 
   const [phase,    setPhase]    = useState<"modal" | "cooking" | "done">("modal");
   const [servings, setServings] = useState<number>(qsServings ?? 4);
   const [step,     setStep]     = useState(0);
   const [fontSize, setFontSize] = useState(1);
+  const [speaking, setSpeaking] = useState(false);
 
   useWakeLock();
 
@@ -111,6 +112,23 @@ export default function CookingModePage() {
 
   const scaled = useScaledIngredients(localized?.ingredients ?? [], recipe?.yield ?? 4, servings);
   const currentStepText = localized?.steps[step] ?? "";
+  const speakStep = useCallback(() => {
+    if (!currentStepText || !("speechSynthesis" in window)) return;
+    window.speechSynthesis.cancel();
+    const utterance = new SpeechSynthesisUtterance(currentStepText);
+    utterance.lang = locale === "ja" ? "ja-JP" : "it-IT";
+    utterance.rate = 0.92;
+    utterance.onstart = () => setSpeaking(true);
+    utterance.onend = () => setSpeaking(false);
+    utterance.onerror = () => setSpeaking(false);
+    window.speechSynthesis.speak(utterance);
+  }, [currentStepText, locale]);
+
+  useEffect(() => {
+    setSpeaking(false);
+    return () => { if ("speechSynthesis" in window) window.speechSynthesis.cancel(); };
+  }, [step, currentStepText]);
+
   const stepTimers = useMemo(() => extractTimersFromStep(currentStepText), [currentStepText]);
 
   const touchStart = useRef<number | null>(null);
@@ -183,6 +201,7 @@ export default function CookingModePage() {
               </p>
             </div>
             <div style={{ display: "flex", gap: "0.25rem" }}>
+              <button onClick={() => { if (speaking) { window.speechSynthesis.cancel(); setSpeaking(false); } else speakStep(); }} title="Leggi il passaggio ad alta voce" style={{ background: "rgba(255,255,255,0.1)", border: "none", borderRadius: 6, color: "var(--cooking-muted)", cursor: "pointer", padding: "0.3rem 0.55rem", fontSize: "0.85rem" }}>{speaking ? "■" : "🔊"}</button>
               <button onClick={() => setFontSize((f) => Math.max(0.85, f - 0.15))} style={{ background: "rgba(255,255,255,0.1)", border: "none", borderRadius: 6, color: "var(--cooking-muted)", cursor: "pointer", padding: "0.3rem 0.5rem", fontSize: "0.9rem" }}>A−</button>
               <button onClick={() => setFontSize((f) => Math.min(1.6, f + 0.15))} style={{ background: "rgba(255,255,255,0.1)", border: "none", borderRadius: 6, color: "var(--cooking-muted)", cursor: "pointer", padding: "0.3rem 0.5rem", fontSize: "0.9rem" }}>A+</button>
             </div>
