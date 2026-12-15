@@ -54,7 +54,7 @@ function HeroPlaceholder({ title }: { title: string }) {
 }
 
 // ── Markdown share/export ─────────────────────────────────────────────────────
-function recipeToMarkdown(recipe: Recipe, title: string, ingredients: Ingredient[], steps: string[]): string {
+function recipeToMarkdown(recipe: Recipe, title: string, ingredients: Ingredient[], steps: string[], personalNote = ""): string {
   const lines: string[] = [
     `# 🍽️ ${title}`,
     "",
@@ -74,6 +74,7 @@ function recipeToMarkdown(recipe: Recipe, title: string, ingredients: Ingredient
   lines.push("", "## Procedimento");
   steps.forEach((step, index) => lines.push(`${index + 1}. ${step}`));
   if (recipe.notes?.trim()) lines.push("", "## Note della ricetta", recipe.notes.trim());
+  if (personalNote.trim()) lines.push("", "## Note personali", personalNote.trim());
   lines.push("", "---", "*Conservata con Heirloom Digital*");
   return lines.join("\n");
 }
@@ -220,20 +221,20 @@ export default function RecipeDetailPage() {
 
   const handleCopy = useCallback(async () => {
     if (!recipe || !localized) return;
-    const text = recipeToMarkdown(recipe, localized.title, localized.ingredients, localized.steps);
+    const text = recipeToMarkdown(recipe, localized.title, localized.ingredients, localized.steps, note);
     try {
-      if (navigator.share && /Mobi|Android|iPhone/i.test(navigator.userAgent)) {
-        await navigator.share({ title: localized.title, text }); toast.show("✓ Ricetta condivisa");
-      } else {
-        await navigator.clipboard.writeText(text); toast.show("📋 Copiata negli appunti");
-      }
+      await navigator.clipboard.writeText(text);
+      toast.show("📋 Markdown copiato negli appunti");
     } catch {
       const a = document.createElement("a");
-      a.href = URL.createObjectURL(new Blob([text], { type: "text/plain" }));
-      a.download = `${localized.title.replace(/[^a-z0-9]/gi,"_")}.txt`; a.click();
-      toast.show("📄 File scaricato");
+      const url = URL.createObjectURL(new Blob([text], { type: "text/markdown;charset=utf-8" }));
+      a.href = url;
+      a.download = `${localized.title.replace(/[^a-z0-9]/gi,"_")}.md`;
+      a.click();
+      window.setTimeout(() => URL.revokeObjectURL(url), 1000);
+      toast.show("📄 File Markdown scaricato");
     }
-  }, [recipe, localized, toast]);
+  }, [recipe, localized, note, toast]);
 
   const handleBackup = useCallback(async () => {
     if (!recipe) return;
