@@ -465,7 +465,7 @@ export default function AddRecipePage() {
   const handleSave = useCallback(async (data: Omit<Recipe, "id" | "createdAt">) => {
     const saved = await saveRecipe({ ...data, source: data.source ?? importSource });
     navigate(`/ricette/${saved.id}`);
-  }, [saveRecipe, navigate]);
+  }, [saveRecipe, navigate, importSource]);
 
   if (parsed) {
     return (
