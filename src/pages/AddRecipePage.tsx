@@ -20,10 +20,37 @@ function IconTrash() { return <svg viewBox="0 0 24 24" fill="none" stroke="curre
 function IconImage() { return <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" width="18" height="18"><rect x="3" y="3" width="18" height="18" rx="2"/><circle cx="8.5" cy="8.5" r="1.5"/><polyline points="21 15 16 10 5 21"/></svg>; }
 
 // ─── Paste Step ───────────────────────────────────────────────────────────────
-function PasteStep({ onAnalyze }: { onAnalyze: (text: string) => void }) {
+function PasteStep({ onAnalyze }: { onAnalyze: (text: string, source?: string) => void }) {
   const [text, setText] = useState("");
+  const [url, setUrl] = useState("");
   const [loading, setLoading] = useState(false);
+  const [urlLoading, setUrlLoading] = useState(false);
+  const [urlError, setUrlError] = useState("");
   const { t } = useTranslation();
+
+  const handleUrlImport = async () => {
+    const value = url.trim();
+    if (!/^https?:\/\//i.test(value)) {
+      setUrlError("Inserisci un indirizzo web valido che inizi con https://");
+      return;
+    }
+    setUrlLoading(true);
+    setUrlError("");
+    try {
+      // Jina Reader estrae il testo delle pagine pubbliche senza richiedere API key.
+      const response = await fetch(`https://r.jina.ai/${value}`, {
+        headers: { Accept: "text/plain" },
+      });
+      if (!response.ok) throw new Error(`Il sito non è riuscito a rispondere (HTTP ${response.status}).`);
+      const extracted = await response.text();
+      if (extracted.trim().length < 80) throw new Error("Non ho trovato abbastanza testo. Prova a copiare e incollare la ricetta.");
+      onAnalyze(extracted, value);
+    } catch (error) {
+      setUrlError(error instanceof Error ? error.message : "Importazione non riuscita.");
+    } finally {
+      setUrlLoading(false);
+    }
+  };
 
   const handleAnalyze = () => {
     if (!text.trim()) return;
@@ -40,6 +67,18 @@ function PasteStep({ onAnalyze }: { onAnalyze: (text: string) => void }) {
           === IT === / === JP ===
         </code>
       </p>
+      <div className="recipe-url-import">
+        <div>
+          <strong>Importa da un sito</strong>
+          <p>Incolla il link: proverò a estrarre il testo della ricetta, poi potrai correggere ogni campo.</p>
+        </div>
+        <div className="recipe-url-row">
+          <input className="input" type="url" value={url} onChange={e => setUrl(e.target.value)} placeholder="https://www.sito-di-ricette.it/…" />
+          <button type="button" className="btn btn-secondary" disabled={!url.trim() || urlLoading} onClick={() => void handleUrlImport()}>{urlLoading ? "Importazione…" : "Importa URL ↗"}</button>
+        </div>
+        {urlError && <p className="pantry-feedback error">{urlError}</p>}
+        <small>Il testo viene recuperato tramite Jina Reader (servizio esterno gratuito per uso base). Alcuni siti possono bloccare l'estrazione.</small>
+      </div>
       <div style={{ display: "flex", flexDirection: "column", gap: "0.75rem" }}>
         <textarea
           className="input"
@@ -121,6 +160,9 @@ function ParseReview({
   const [time,   setTime]   = useState(parsed.totalTime);
   const [steps,  setSteps]  = useState<string[]>(parsed.steps.length ? parsed.steps : [""]);
   const [tags,   setTags]   = useState(parsed.tags.join(", "));
+  const [cuisine, setCuisine] = useState("");
+  const [dishType, setDishType] = useState("");
+  const [difficulty, setDifficulty] = useState<Recipe["difficulty"]>("facile");
   const [saving, setSaving] = useState(false);
   const [coverImg, setCoverImg] = useState<string | undefined>(undefined); // ✅ Nuova
   const [ingredients, setIngredients] = useState<EditableIng[]>(() =>
@@ -160,6 +202,9 @@ function ParseReview({
         totalTime:   Math.max(0, time),
         language:    "it",
         tags:        tags.split(",").map((tg) => tg.trim()).filter(Boolean),
+        cuisine: cuisine.trim() || undefined,
+        dishType: dishType.trim() || undefined,
+        difficulty: difficulty || undefined,
         steps:       itSteps,
         ingredients: itIngredients,
         coverImage:  coverImg, // ✅ Salvataggio immagine (URL o base64)
@@ -288,8 +333,13 @@ function ParseReview({
                   onChange={(e) => setTime(parseInt(e.target.value) || 0)} />
               </div>
             </div>
+            <div className="recipe-meta-grid">
+              <div><label>Cucina</label><input className="input" value={cuisine} onChange={e => setCuisine(e.target.value)} placeholder="Es. italiana, giapponese…" /></div>
+              <div><label>Tipo di piatto</label><select className="input" value={dishType} onChange={e => setDishType(e.target.value)}><option value="">Da definire</option>{["antipasto","primo","secondo","contorno","dolce","pasta","riso","zuppa","torta","pane","salsa","bevanda"].map(x => <option key={x} value={x}>{x[0].toUpperCase()+x.slice(1)}</option>)}</select></div>
+              <div><label>Difficoltà</label><select className="input" value={difficulty ?? "facile"} onChange={e => setDifficulty(e.target.value as Recipe["difficulty"])}><option value="facile">Facile</option><option value="media">Media</option><option value="impegnativa">Impegnativa</option></select></div>
+            </div>
             <div>
-              <label>Tag (separati da virgola)</label>
+              <label>Tag liberi (separati da virgola)</label>
               <input className="input" value={tags} placeholder="es. veloce, italiana, dolce"
                 onChange={(e) => setTags(e.target.value)} />
             </div>
@@ -405,13 +455,15 @@ export default function AddRecipePage() {
   const [originalText, setOriginalText] = useState("");
   const { saveRecipe } = useRecipes();
 
-  const handleAnalyze = useCallback((text: string) => {
+  const [importSource, setImportSource] = useState<string | undefined>();
+  const handleAnalyze = useCallback((text: string, source?: string) => {
     setOriginalText(text);
+    setImportSource(source);
     setParsed(parseRecipe(text));
   }, []);
 
   const handleSave = useCallback(async (data: Omit<Recipe, "id" | "createdAt">) => {
-    const saved = await saveRecipe(data);
+    const saved = await saveRecipe({ ...data, source: data.source ?? importSource });
     navigate(`/ricette/${saved.id}`);
   }, [saveRecipe, navigate]);
 
