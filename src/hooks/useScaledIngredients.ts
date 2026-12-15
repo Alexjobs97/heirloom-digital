@@ -29,7 +29,7 @@ export function useScaledIngredients(
 ): ScaledIngredient[] {
   return useMemo(() => {
     const safeBase   = baseYield    > 0 ? baseYield                : 1;
-    const safeTarget = targetServings > 0 ? clampServings(targetServings) : safeBase;
+    const safeTarget = targetServings > 0 ? Math.max(0.1, Math.min(50, targetServings)) : safeBase;
 
     const scaled = scaleIngredients(ingredients, safeBase, safeTarget);
 
