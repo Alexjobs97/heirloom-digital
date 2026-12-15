@@ -128,60 +128,73 @@ function SyncIndicator({ status, lastSync, syncId, isEnabled, syncNow, errorMess
   );
 }
 
-// ─── Header (slim: logo + utility) ───────────────────────────────────────────
+// ─── Responsive app navigation ───────────────────────────────────────────────
 
-function Header({ dark, onToggleDark, syncProps }: { dark: boolean; onToggleDark: () => void; syncProps: React.ComponentProps<typeof SyncIndicator> }) {
+function Header({ dark, onToggleDark, syncProps }: {
+  dark: boolean;
+  onToggleDark: () => void;
+  syncProps: React.ComponentProps<typeof SyncIndicator>;
+}) {
   const { lang, toggleLang } = useLang();
   const location = useLocation();
   if (location.pathname.startsWith("/cucina/")) return null;
+
+  const items = [
+    { to: "/", label: "Ricettario", icon: "⌂" },
+    { to: "/lista", label: "Lista della spesa", icon: "▤" },
+    { to: "/dispensa", label: "Dispensa", icon: "◫" },
+    { to: "/ingredienti", label: "Ingredienti", icon: "◉" },
+  ];
+
   return (
-    <header style={{ position: "sticky", top: 0, zIndex: 40, paddingTop: "env(safe-area-inset-top)" }}>
-      <div style={{ maxWidth: 960, margin: "0 auto", padding: "0 1rem", height: 52, display: "flex", alignItems: "center", justifyContent: "space-between" }}>
-        <NavLink to="/" style={{ textDecoration: "none", display: "flex", alignItems: "center", gap: "0.4rem" }}>
-          <span style={{ fontFamily: "var(--font-serif)", fontSize: "1.2rem", fontWeight: 700, color: "var(--brand)", letterSpacing: "-0.01em" }}>Heirloom</span>
-          <span style={{ fontSize: "0.55rem", fontWeight: 700, letterSpacing: "0.12em", textTransform: "uppercase", color: "var(--text-muted)", marginTop: 2 }}>Digital</span>
+    <header className="app-header">
+      <div className="app-header-inner">
+        <NavLink to="/" className="app-brand" aria-label="Heirloom, pagina iniziale">
+          <span className="app-brand-mark">h.</span>
+          <span className="app-brand-copy">
+            <strong>heirloom</strong>
+            <small>IL TUO RICETTARIO PERSONALE</small>
+          </span>
         </NavLink>
-        <div style={{ display: "flex", alignItems: "center", gap: "0.25rem" }}>
+        <nav className="desktop-nav" aria-label="Navigazione principale">
+          {items.map(item => (
+            <NavLink key={item.to} to={item.to} end={item.to === "/"} className={({ isActive }) => `desktop-nav-link ${isActive ? "active" : ""}`}>
+              <span>{item.icon}</span>{item.label}
+            </NavLink>
+          ))}
+        </nav>
+        <div className="app-header-actions">
           <SyncIndicator {...syncProps} />
-          <button onClick={toggleLang} style={{ background: "none", border: "1.5px solid var(--border)", borderRadius: "var(--radius-md)", cursor: "pointer", color: "var(--text-secondary)", padding: "0.28rem 0.55rem", fontSize: "0.72rem", fontWeight: 700, transition: "all 0.15s" }}
-            onMouseEnter={(e) => { (e.currentTarget as HTMLElement).style.borderColor = "var(--brand)"; (e.currentTarget as HTMLElement).style.color = "var(--brand)"; }}
-            onMouseLeave={(e) => { (e.currentTarget as HTMLElement).style.borderColor = "var(--border)"; (e.currentTarget as HTMLElement).style.color = "var(--text-secondary)"; }}>
-            {lang === "it" ? "🇯🇵 JP" : "🇮🇹 IT"}
+          <button type="button" className="header-icon-button" onClick={toggleLang} title="Cambia lingua">
+            {lang === "it" ? "IT" : "JP"}
           </button>
-          <button onClick={onToggleDark} aria-label="Toggle dark mode" style={{ background: "none", border: "none", cursor: "pointer", color: "var(--text-secondary)", display: "flex", alignItems: "center", padding: "0.4rem", borderRadius: "var(--radius-md)", transition: "color 0.15s" }}>
+          <button type="button" className="header-icon-button" onClick={onToggleDark} aria-label={dark ? "Attiva tema chiaro" : "Attiva tema scuro"}>
             {dark ? <IconSun /> : <IconMoon />}
           </button>
+          <NavLink to="/aggiungi" className="header-add-button"><IconPlus /><span>Nuova ricetta</span></NavLink>
         </div>
       </div>
     </header>
   );
 }
 
-// ─── Bottom Navigation ────────────────────────────────────────────────────────
-
 function BottomNav() {
-  const { t, locale } = useTranslation();
   const location = useLocation();
   if (location.pathname.startsWith("/cucina/")) return null;
-
   const items = [
-    { to: "/",            label: locale === "ja" ? "レシピ"   : "Ricette",     Icon: IconBook  },
-    { to: "/lista",       label: locale === "ja" ? "買い物"   : "Lista",       Icon: IconCart  },
-    { to: "/dispensa",    label: locale === "ja" ? "食材"     : "Dispensa",    Icon: IconDB    },
-    { to: "/ingredienti", label: locale === "ja" ? "栄養・DB" : "Nutrizione",  Icon: IconDB    },
+    { to: "/", label: "Ricette", icon: "⌂" },
+    { to: "/lista", label: "Spesa", icon: "▤" },
+    { to: "/dispensa", label: "Dispensa", icon: "◫" },
+    { to: "/ingredienti", label: "Ingredienti", icon: "◉" },
   ];
-
   return (
-    <nav className="bottom-nav">
-      {items.map(({ to, label, Icon }) => {
-        const isActive = to === "/" ? location.pathname === "/" : location.pathname.startsWith(to);
-        return (
-          <NavLink key={to} to={to} end={to === "/"} className={`bottom-nav-item${isActive ? " active" : ""}`}>
-            <span className="nav-icon"><Icon /></span>
-            <span>{label}</span>
-          </NavLink>
-        );
-      })}
+    <nav className="mobile-nav" aria-label="Navigazione principale">
+      {items.map(item => (
+        <NavLink key={item.to} to={item.to} end={item.to === "/"} className={({ isActive }) => `mobile-nav-link ${isActive ? "active" : ""}`}>
+          <span>{item.icon}</span><small>{item.label}</small>
+        </NavLink>
+      ))}
+      <NavLink to="/aggiungi" className="mobile-nav-add" aria-label="Aggiungi ricetta"><IconPlus /></NavLink>
     </nav>
   );
 }
@@ -238,7 +251,7 @@ function AppShell() {
   return (
     <>
       <Header dark={dark} onToggleDark={toggleDark} syncProps={{ ...syncProps, onChangeSyncId: handleChangeSyncId }} />
-      <main style={{ flex: 1, display: "flex", flexDirection: "column" }}>
+      <main className="app-main">
         <Routes>
           <Route path="/"                     element={<HomePage />} />
           <Route path="/aggiungi"             element={<AddRecipePage />} />
