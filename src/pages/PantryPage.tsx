@@ -40,8 +40,8 @@ function parseReceiptText(text: string): Candidate[] {
         .replace(/^\d+\s+/, "")
         .trim();
       const qtyMatch = cleaned.match(/(?:^|\s)(\d+(?:[,.]\d+)?)\s*(kg|g|ml|cl|l|pz|pezzi?)\b/i);
-      const quantity = qtyMatch ? Number(qtyMatch[1].replace(",", ".")) * (unitRaw === "cl" ? 10 : 1) : 1;
       const unitRaw = qtyMatch?.[2].toLowerCase();
+      const quantity = qtyMatch ? Number(qtyMatch[1].replace(",", ".")) * (unitRaw === "cl" ? 10 : 1) : 1;
       const unit: PantryUnit = unitRaw === "cl" ? "ml"
         : unitRaw === "pezzo" || unitRaw === "pezzi" ? "pz"
         : (unitRaw as PantryUnit) || "pz";
