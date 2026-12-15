@@ -235,7 +235,7 @@ export default function RecipeDetailPage() {
   const handleStartCooking = useCallback(async () => {
     if (!id) return;
     await markCooked(id).catch(() => {});
-    navigate(`/cucina/${id}?servings=${scaleFactorOverride !== null ? Math.max(1, Math.round(scaledPortions)) : currentServings}${scaleFactorOverride !== null ? `&scale=${scaleFactorOverride}` : ""}`);
+    navigate(`/cucina/${id}?servings=${scaleFactorOverride !== null ? scaledPortions : currentServings}${scaleFactorOverride !== null ? `&scale=${scaleFactorOverride}` : ""}`);
   }, [id, navigate, currentServings, markCooked, scaleFactorOverride, scaledPortions]);
 
   if (loading) return (
@@ -293,6 +293,10 @@ export default function RecipeDetailPage() {
       </div>
       {recipe.tags.length > 0 && (
         <div style={{ display: "flex", flexWrap: "wrap", gap: "0.3rem", marginBottom: "1.25rem" }}>
+          {recipe.cuisine && <span className="tag">{recipe.cuisine}</span>}
+          {recipe.dishType && <span className="tag">{recipe.dishType}</span>}
+          {recipe.difficulty && <span className="tag">{recipe.difficulty}</span>}
+          {recipe.totalTime > 0 && recipe.totalTime <= 30 && <span className="tag">≤30 min</span>}
           {recipe.tags.map((tg) => <span key={tg} className="tag">{tg}</span>)}
         </div>
       )}
