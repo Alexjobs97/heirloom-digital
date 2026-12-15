@@ -11,7 +11,7 @@ import { formatTime, toDisplayQty } from "../lib/scaling";
 import { exportSingleRecipe } from "../lib/io";
 import { getLocalizedContent } from "../lib/recipeLocale";
 import type { Locale } from "../lib/recipeLocale";
-import type { Ingredient } from "../types";
+import type { Ingredient, Recipe } from "../types";
 import ServingsSlider from "../components/ServingsSlider";
 import IngredientRow from "../components/IngredientRow";
 import { useTranslation } from "../i18n/useTranslation";
@@ -53,16 +53,29 @@ function HeroPlaceholder({ title }: { title: string }) {
   );
 }
 
-// ── recipeToText ───────────────────────────────────────────────────────────────
-function recipeToText(title: string, y: number, t: number, ings: Ingredient[], steps: string[]): string {
-  const l: string[] = [`🍽️  ${title}`, "─".repeat(Math.min(title.length+5,44))];
-  if (y>0) l.push(`👥 Porzioni: ${y}`); if (t>0) l.push(`⏱  Tempo: ${formatTime(t)}`);
-  l.push("","INGREDIENTI");
-  ings.forEach((i) => l.push(`  • ${[i.qty&&String(i.qty)!=="0"?String(i.qty):"",i.unit,i.displayName].filter(Boolean).join(" ")}`));
-  l.push("","PROCEDIMENTO");
-  steps.forEach((s,i) => l.push(`  ${i+1}. ${s}`));
-  l.push("\n─── ✦ Heirloom Digital ✦ ───");
-  return l.join("\n");
+// ── Markdown share/export ─────────────────────────────────────────────────────
+function recipeToMarkdown(recipe: Recipe, title: string, ingredients: Ingredient[], steps: string[]): string {
+  const lines: string[] = [
+    `# 🍽️ ${title}`,
+    "",
+  ];
+  if (recipe.yield > 0) lines.push(`**Porzioni:** ${recipe.yield}`);
+  if (recipe.totalTime > 0) lines.push(`**Tempo totale:** ${formatTime(recipe.totalTime)}`);
+  if (recipe.cuisine) lines.push(`**Cucina:** ${recipe.cuisine}`);
+  if (recipe.dishType) lines.push(`**Tipo:** ${recipe.dishType}`);
+  if (recipe.difficulty) lines.push(`**Difficoltà:** ${recipe.difficulty}`);
+  if (recipe.tags.length) lines.push(`**Tag:** ${recipe.tags.join(", ")}`);
+  if (recipe.source) lines.push(`**Fonte:** ${recipe.source}`);
+  lines.push("", "## Ingredienti");
+  ingredients.forEach(ingredient => {
+    const quantity = ingredient.qty && String(ingredient.qty) !== "0" ? String(ingredient.qty) : "";
+    lines.push(`- ${[quantity, ingredient.unit, ingredient.displayName].filter(Boolean).join(" ")}`);
+  });
+  lines.push("", "## Procedimento");
+  steps.forEach((step, index) => lines.push(`${index + 1}. ${step}`));
+  if (recipe.notes?.trim()) lines.push("", "## Note della ricetta", recipe.notes.trim());
+  lines.push("", "---", "*Conservata con Heirloom Digital*");
+  return lines.join("\n");
 }
 
 // ── Modale: Aggiungi alla lista ────────────────────────────────────────────────
@@ -207,7 +220,7 @@ export default function RecipeDetailPage() {
 
   const handleCopy = useCallback(async () => {
     if (!recipe || !localized) return;
-    const text = recipeToText(localized.title, recipe.yield, recipe.totalTime, localized.ingredients, localized.steps);
+    const text = recipeToMarkdown(recipe, localized.title, localized.ingredients, localized.steps);
     try {
       if (navigator.share && /Mobi|Android|iPhone/i.test(navigator.userAgent)) {
         await navigator.share({ title: localized.title, text }); toast.show("✓ Ricetta condivisa");
