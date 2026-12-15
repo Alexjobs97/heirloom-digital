@@ -72,24 +72,23 @@ async function fetchRemote(syncId: string): Promise<PantryItem[] | null> {
   if (!SYNC_ENABLED) return null;
   const remoteId = syncId + REMOTE_SUFFIX;
   const response = await fetch(
-    `${BASE}/recipe_books?sync_id=eq.${encodeURIComponent(remoteId)}&select=data,updated_at`,
+    `${BASE}/shopping_lists?sync_id=eq.${encodeURIComponent(remoteId)}&select=items,updated_at`,
     { headers: headers() }
   );
   if (!response.ok) throw new Error(`Lettura cloud non riuscita (${response.status})`);
-  const rows = await response.json() as Array<{ data?: PantryItem[] }>;
-  return Array.isArray(rows[0]?.data) ? rows[0].data! : (rows.length ? [] : null);
+  const rows = await response.json() as Array<{ items?: PantryItem[] }>;
+  return Array.isArray(rows[0]?.items) ? rows[0].items! : (rows.length ? [] : null);
 }
 
 async function pushRemote(syncId: string, items: PantryItem[]): Promise<void> {
   if (!SYNC_ENABLED) return;
   const remoteId = syncId + REMOTE_SUFFIX;
-  const response = await fetch(`${BASE}/recipe_books`, {
+  const response = await fetch(`${BASE}/shopping_lists`, {
     method: "POST",
     headers: { ...headers(), Prefer: "resolution=merge-duplicates,return=minimal" },
     body: JSON.stringify({
       sync_id: remoteId,
-      data: items,
-      deleted_ids: [],
+      items,
       updated_at: new Date().toISOString(),
     }),
   });
