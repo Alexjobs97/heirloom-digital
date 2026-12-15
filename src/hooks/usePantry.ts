@@ -1,7 +1,7 @@
 import { useState, useEffect, useCallback, useRef } from "react";
 import type { Ingredient } from "../types";
 import { SUPABASE_URL, SUPABASE_ANON_KEY, SYNC_ENABLED, getSyncId } from "../lib/supabase";
-import { canonicalFoodId, sameFood, normalizeFoodName } from "../lib/pantryMatching";
+import { canonicalFoodId, sameFood } from "../lib/pantryMatching";
 
 export type PantryUnit = "g" | "kg" | "ml" | "l" | "pz";
 export type PantryLocation = "frigo" | "dispensa" | "freezer";
@@ -42,7 +42,7 @@ function uuid(): string {
 export { normalizeFoodName };
 
 function defaultStapleItems(): PantryItem[] {
-  const now = new Date().toISOString();
+  const now = "2000-01-01T00:00:00.000Z";
   return DEFAULT_STAPLES.map(staple => ({
     id: `staple:${staple.id}`,
     name: staple.name,
