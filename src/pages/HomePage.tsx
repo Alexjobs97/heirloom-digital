@@ -1,8 +1,3 @@
-/**
- * HomePage.tsx v2 — Lista ricette con griglia, ricerca, filtri e import drag&drop.
- * Tutte le stringhe passano per useTranslation(). SkeletonGrid aggiornato per card compatte.
- */
-
 import { useState, useCallback, useRef, useEffect } from "react";
 import { useNavigate } from "react-router-dom";
 import type { SearchFilters } from "../types";
@@ -10,136 +5,48 @@ import { useRecipes } from "../hooks/useRecipes";
 import { importBook, exportBook } from "../lib/io";
 import RecipeCard from "../components/RecipeCard";
 import SearchBar from "../components/SearchBar";
-import { useTranslation } from "../i18n/useTranslation";
 
-// ─── Icone ────────────────────────────────────────────────────────────────────
-
-function IconPlus() {
-  return <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" width="18" height="18"><line x1="12" y1="5" x2="12" y2="19"/><line x1="5" y1="12" x2="19" y2="12"/></svg>;
-}
-function IconUpload() {
-  return <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" width="16" height="16"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="17 8 12 3 7 8"/><line x1="12" y1="3" x2="12" y2="15"/></svg>;
-}
-function IconDownload() {
-  return <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" width="16" height="16"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="7 10 12 15 17 10"/><line x1="12" y1="15" x2="12" y2="3"/></svg>;
-}
-
-// ─── Toast ────────────────────────────────────────────────────────────────────
+const DEFAULT_FILTERS: SearchFilters = { query: "" };
 
 function Toast({ message, onDone }: { message: string; onDone: () => void }) {
   useEffect(() => {
-    const timer = setTimeout(onDone, 2800);
-    return () => clearTimeout(timer);
+    const timer = window.setTimeout(onDone, 2600);
+    return () => window.clearTimeout(timer);
   }, [onDone]);
   return <div className="toast" role="status">{message}</div>;
 }
 
-// ─── Skeleton griglia (card compatte) ─────────────────────────────────────────
-
-function SkeletonGrid() {
+function EmptyLibrary({ onAdd }: { onAdd: () => void }) {
   return (
-    <div className="recipe-grid">
-      {Array.from({ length: 8 }).map((_, i) => (
-        <div key={i} className="skeleton" style={{
-          borderRadius: "var(--radius-lg)",
-          aspectRatio: "3/4",
-        }} />
-      ))}
-    </div>
+    <section className="library-empty">
+      <div className="library-empty-mark">✳</div>
+      <span className="section-index">IL TUO LIBRO COMINCIA QUI</span>
+      <h2>Le ricette migliori<br/>meritano un posto tutto loro.</h2>
+      <p>Salva quello che ami cucinare, annota le tue varianti e costruisci un ricettario che cresce con te.</p>
+      <button className="btn btn-primary" onClick={onAdd}>＋ Aggiungi la prima ricetta</button>
+    </section>
   );
 }
-
-// ─── Empty state ──────────────────────────────────────────────────────────────
-
-function EmptyState({ hasFilters, onAdd }: { hasFilters: boolean; onAdd: () => void }) {
-  const { t } = useTranslation();
-
-  if (hasFilters) {
-    return (
-      <div style={{ textAlign: "center", padding: "3rem 1rem", color: "var(--text-muted)" }}>
-        <p style={{ fontSize: "2.5rem", marginBottom: "0.75rem" }}>🔍</p>
-        <p style={{ fontWeight: 700, color: "var(--text-secondary)", marginBottom: "0.4rem", fontFamily: "var(--font-serif)", fontSize: "1.1rem" }}>
-          {t("search.noResults")}
-        </p>
-        <p style={{ fontSize: "0.875rem" }}>{t("search.noResults.hint")}</p>
-      </div>
-    );
-  }
-
-  return (
-    <div style={{
-      textAlign: "center", padding: "4rem 1.5rem 5rem",
-      color: "var(--text-muted)", maxWidth: 440, margin: "0 auto",
-    }}>
-      <div style={{
-        width: 120, height: 120, margin: "0 auto 2rem",
-        borderRadius: "50%",
-        background: "linear-gradient(135deg, var(--brand-light) 0%, var(--bg-card) 100%)",
-        display: "flex", alignItems: "center", justifyContent: "center",
-        fontSize: "3.5rem",
-        boxShadow: "0 8px 32px rgba(181,84,30,0.12)",
-      }}>
-        📖
-      </div>
-
-      <h2 style={{
-        fontFamily: "var(--font-serif)", fontSize: "1.75rem",
-        color: "var(--text-primary)", marginBottom: "0.65rem", lineHeight: 1.2,
-      }}>
-        {t("home.empty.title")}
-      </h2>
-      <p style={{ fontSize: "0.925rem", lineHeight: 1.7, marginBottom: "2rem", color: "var(--text-secondary)" }}>
-        {t("home.empty.subtitle")}
-      </p>
-      <button className="btn btn-primary" onClick={onAdd}
-        style={{ gap: "0.4rem", padding: "0.75rem 1.75rem", fontSize: "1rem" }}>
-        <IconPlus /> {t("home.empty.cta")}
-      </button>
-
-      <div style={{
-        marginTop: "2.5rem", padding: "1rem 1.25rem",
-        background: "var(--brand-light)", borderRadius: "var(--radius-md)",
-        fontSize: "0.82rem", color: "var(--brand-dark)", lineHeight: 1.7, textAlign: "left",
-      }}>
-        <strong>Conversioni automatiche:</strong><br />
-        1 cup → 240 ml · 1 tbsp → 15 ml · 1 oz → 28 g · 1 lb → 454 g
-      </div>
-    </div>
-  );
-}
-
-// ─── HomePage ─────────────────────────────────────────────────────────────────
-
-const DEFAULT_FILTERS: SearchFilters = { query: "" };
 
 export default function HomePage() {
   const navigate = useNavigate();
   const fileInputRef = useRef<HTMLInputElement>(null);
-  const { t } = useTranslation();
-
-  const [filters,   setFilters]   = useState<SearchFilters>(DEFAULT_FILTERS);
-  const [toast,     setToast]     = useState<string | null>(null);
+  const [filters, setFilters] = useState<SearchFilters>(DEFAULT_FILTERS);
+  const [toast, setToast] = useState<string | null>(null);
   const [importing, setImporting] = useState(false);
   const [isDragging, setIsDragging] = useState(false);
 
   const { recipes, allTags, allRecipes, loading, toggleStar, reload } = useRecipes(filters);
-
   const handleFilterChange = useCallback((partial: Partial<SearchFilters>) => {
-    setFilters((prev) => ({ ...prev, ...partial }));
+    setFilters(previous => ({ ...previous, ...partial }));
   }, []);
 
-  const hasActiveFilters =
-    !!filters.query ||
-    filters.starred ||
-    filters.recentOnly ||
-    filters.maxTime !== undefined ||
-    (filters.tags?.length ?? 0) > 0;
-
-  // ─── Import ────────────────────────────────────────────────────────────────
+  const hasActiveFilters = !!filters.query || !!filters.starred || !!filters.recentOnly ||
+    filters.maxTime !== undefined || (filters.tags?.length ?? 0) > 0;
 
   const handleImport = useCallback(async (file: File) => {
-    if (!file.name.endsWith(".json") && file.type !== "application/json") {
-      setToast(t("import.error"));
+    if (!file.name.toLowerCase().endsWith(".json") && file.type !== "application/json") {
+      setToast("Seleziona un backup JSON di Heirloom.");
       return;
     }
     setImporting(true);
@@ -147,148 +54,109 @@ export default function HomePage() {
       const result = await importBook(file, "merge");
       if (result.success) {
         reload();
-        setToast(`✓ ${result.count} ${result.count === 1 ? "ricetta importata" : "ricette importate"}`);
-      } else {
-        setToast(t("import.error"));
-      }
+        setToast(`${result.count} ${result.count === 1 ? "ricetta importata" : "ricette importate"}`);
+      } else setToast("Il file non contiene un ricettario valido.");
+    } catch {
+      setToast("Non sono riuscito a importare il backup.");
     } finally {
       setImporting(false);
     }
-  }, [reload, t]);
-
-  const handleFileInput = useCallback((e: React.ChangeEvent<HTMLInputElement>) => {
-    const file = e.target.files?.[0];
-    if (file) handleImport(file);
-    e.target.value = "";
-  }, [handleImport]);
+  }, [reload]);
 
   const handleExport = useCallback(async () => {
-    await exportBook();
-    setToast("📥 Backup esportato");
+    try {
+      await exportBook();
+      setToast("Backup del ricettario esportato.");
+    } catch {
+      setToast("Esportazione non riuscita.");
+    }
   }, []);
 
-  // ─── Drag & Drop ──────────────────────────────────────────────────────────
-
-  const handleDragOver  = useCallback((e: React.DragEvent) => { e.preventDefault(); setIsDragging(true); }, []);
-  const handleDragLeave = useCallback((e: React.DragEvent) => {
-    if (!e.currentTarget.contains(e.relatedTarget as Node)) setIsDragging(false);
-  }, []);
-  const handleDrop = useCallback((e: React.DragEvent) => {
-    e.preventDefault(); setIsDragging(false);
-    const file = e.dataTransfer.files?.[0];
-    if (file) handleImport(file);
-  }, [handleImport]);
-
-  // ─── Contatore ricette ───────────────────────────────────────────────────
-
-  const recipeCountLabel = allRecipes.length === 1
-    ? t("home.recipes.count_one", { count: 1 })
-    : t("home.recipes.count_other", { count: allRecipes.length });
-
-  // ─── Render ───────────────────────────────────────────────────────────────
+  const sortedLatest = [...allRecipes].sort((a,b) =>
+    new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime()
+  ).slice(0, 3);
 
   return (
     <div
-      style={{ maxWidth: 980, margin: "0 auto", padding: "0 1rem 3rem", width: "100%" }}
-      onDragOver={handleDragOver}
-      onDragLeave={handleDragLeave}
-      onDrop={handleDrop}
+      className="library-page"
+      onDragOver={event => { event.preventDefault(); setIsDragging(true); }}
+      onDragLeave={event => { if (!event.currentTarget.contains(event.relatedTarget as Node)) setIsDragging(false); }}
+      onDrop={event => { event.preventDefault(); setIsDragging(false); const file = event.dataTransfer.files?.[0]; if (file) void handleImport(file); }}
     >
-      {/* Drop zone overlay */}
-      {isDragging && (
-        <div style={{
-          position: "fixed", inset: 0, zIndex: 60,
-          background: "rgba(181,84,30,0.10)",
-          border: "3px dashed var(--brand)",
-          display: "flex", alignItems: "center", justifyContent: "center",
-          backdropFilter: "blur(2px)", pointerEvents: "none",
-        }}>
-          <div style={{
-            background: "var(--bg-card)", borderRadius: "var(--radius-xl)",
-            padding: "2rem 3rem", textAlign: "center", boxShadow: "var(--shadow-modal)",
-          }}>
-            <p style={{ fontSize: "2rem", marginBottom: "0.5rem" }}>📂</p>
-            <p style={{ fontWeight: 700, color: "var(--brand)", fontSize: "1.05rem" }}>
-              {t("home.import.drop")}
-            </p>
+      {isDragging && <div className="drop-overlay"><div><span>↥</span><strong>Rilascia qui il backup</strong><small>Importazione del tuo ricettario JSON</small></div></div>}
+
+      <section className="library-hero">
+        <div className="library-hero-copy">
+          <span className="eyebrow">IL TUO ARCHIVIO DI CUCINA</span>
+          <h1>Ogni ricetta<br/><em>ha una storia.</em></h1>
+          <p>Le cose che cucini, quelle che vuoi ricordare e quelle da rifare ancora.</p>
+          <div className="library-hero-actions">
+            <button type="button" className="btn btn-primary" onClick={() => navigate("/aggiungi")}>＋ Nuova ricetta</button>
+            <button type="button" className="library-text-button" onClick={() => fileInputRef.current?.click()} disabled={importing}>
+              {importing ? "Importazione…" : "Importa backup ↗"}
+            </button>
+            <input ref={fileInputRef} type="file" accept=".json,application/json" hidden onChange={event => { const file=event.target.files?.[0]; event.target.value=""; if(file) void handleImport(file); }}/>
           </div>
         </div>
-      )}
-
-      {/* ── Header ──────────────────────────────────────────────────────── */}
-      {allRecipes.length > 0 ? (
-        <div style={{
-          padding: "1.5rem 0 1.25rem",
-          display: "flex", alignItems: "flex-end",
-          justifyContent: "space-between", gap: "1rem", flexWrap: "wrap",
-          borderBottom: "1px solid var(--border)", marginBottom: "1.5rem",
-        }}>
-          <div>
-            <h1 style={{ margin: 0, fontSize: "clamp(1.4rem, 4vw, 1.9rem)", letterSpacing: "-0.02em" }}>
-              {t("nav.home")}
-            </h1>
-            <p style={{ margin: "0.2rem 0 0", fontSize: "0.85rem", color: "var(--text-muted)" }}>
-              {recipeCountLabel}
-            </p>
-          </div>
-
-          <div style={{ display: "flex", gap: "0.5rem", flexShrink: 0 }}>
-            <button className="btn btn-ghost" onClick={handleExport} title={t("export.book")}
-              style={{ gap: "0.35rem", padding: "0.5rem 0.75rem", fontSize: "0.825rem" }}>
-              <IconDownload />
-              <span className="sm-show">Backup</span>
-            </button>
-            <button className="btn btn-secondary" onClick={() => fileInputRef.current?.click()}
-              disabled={importing} title={t("import.button")}
-              style={{ gap: "0.35rem", padding: "0.5rem 0.875rem", fontSize: "0.825rem" }}>
-              <IconUpload />
-              <span>{importing ? t("misc.loading") : "Importa"}</span>
-            </button>
-            <input ref={fileInputRef} type="file" accept=".json,application/json"
-              onChange={handleFileInput} style={{ display: "none" }} />
-            <button className="btn btn-primary" onClick={() => navigate("/aggiungi")}
-              style={{ gap: "0.4rem" }}>
-              <IconPlus /> {t("nav.add")}
-            </button>
-          </div>
+        <div className="library-hero-art" aria-hidden="true">
+          <div className="hero-art-circle"></div>
+          <div className="hero-art-card hero-art-card-back"><span>RICETTE</span><strong>di casa</strong><small>fatte con cura</small></div>
+          <div className="hero-art-card hero-art-card-front"><span>✳</span><strong>Buono<br/>da ricordare.</strong><small>HEIRLOOM · VOL. 01</small></div>
+          <div className="hero-art-leaf">✳</div>
         </div>
-      ) : null}
+      </section>
 
-      {/* ── Search + filtri ──────────────────────────────────────────────── */}
+      <section className="library-stats">
+        <div><strong>{allRecipes.length}</strong><span>ricette raccolte</span></div>
+        <i></i>
+        <div><strong>{allRecipes.filter(recipe => recipe.starred).length}</strong><span>preferite</span></div>
+        <i></i>
+        <div><strong>{allRecipes.filter(recipe => recipe.totalTime > 0 && recipe.totalTime <= 30).length}</strong><span>pronte in 30 min</span></div>
+        <div className="library-backup-action">
+          <button type="button" className="btn btn-ghost" onClick={handleExport}>↓ Esporta backup</button>
+        </div>
+      </section>
+
       {allRecipes.length > 0 && (
-        <div style={{ marginBottom: "1.5rem" }}>
-          <SearchBar
-            filters={filters}
-            onChange={handleFilterChange}
-            allTags={allTags}
-            totalCount={recipes.length}
-          />
+        <section className="library-recent">
+          <div className="section-heading-row">
+            <div><span className="section-index">APPENA AGGIUNTE</span><h2>Le ultime dal ricettario</h2></div>
+            <button type="button" className="text-action" onClick={() => { setFilters(DEFAULT_FILTERS); window.scrollTo({top:500,behavior:"smooth"}); }}>Vedi tutto ↓</button>
+          </div>
+          <div className="library-recent-strip">
+            {sortedLatest.map((recipe,index) => <button key={recipe.id} type="button" className="recent-recipe" onClick={() => navigate(`/ricette/${recipe.id}`)}>
+              <span className="recent-index">0{index+1}</span><strong>{recipe.title}</strong><small>{recipe.cuisine || recipe.dishType || "Nel tuo ricettario"}</small><span className="recent-arrow">↗</span>
+            </button>)}
+          </div>
+        </section>
+      )}
+
+      <section className="library-browser" id="ricette">
+        <div className="section-heading-row library-browser-heading">
+          <div><span className="section-index">LA TUA COLLEZIONE</span><h2>Tutte le ricette</h2><p>{allRecipes.length ? `${allRecipes.length} idee da portare in tavola` : "Comincia a creare il tuo archivio personale"}</p></div>
+          <span className="library-result-count">{recipes.length} / {allRecipes.length}</span>
         </div>
-      )}
 
-      {/* ── Griglia ricette ──────────────────────────────────────────────── */}
-      {loading ? (
-        <SkeletonGrid />
-      ) : recipes.length === 0 ? (
-        <EmptyState hasFilters={hasActiveFilters} onAdd={() => navigate("/aggiungi")} />
-      ) : (
-        <div className="recipe-grid" style={{ animation: "fadeIn 0.2s ease-out" }}>
-          {recipes.map((recipe) => (
-            <RecipeCard key={recipe.id} recipe={recipe} onToggleStar={toggleStar} />
-          ))}
-        </div>
-      )}
+        {allRecipes.length > 0 && (
+          <div className="library-search-shell">
+            <SearchBar filters={filters} onChange={handleFilterChange} allTags={allTags} totalCount={recipes.length}/>
+          </div>
+        )}
 
-      {/* Hint drag & drop */}
-      {!loading && allRecipes.length > 0 && (
-        <p style={{ textAlign: "center", fontSize: "0.75rem", color: "var(--text-muted)", marginTop: "2rem" }}>
-          {t("home.import.drop")}
-        </p>
-      )}
-
-      {toast && <Toast message={toast} onDone={() => setToast(null)} />}
-
-      <style>{`@media (min-width: 500px) { .sm-show { display: inline !important; } }`}</style>
+        {loading ? (
+          <div className="library-loading-grid">{Array.from({length:6}).map((_,i)=><div className="library-loading-card skeleton" key={i}/>)}</div>
+        ) : recipes.length === 0 ? (
+          allRecipes.length === 0 ? <EmptyLibrary onAdd={() => navigate("/aggiungi")}/> : (
+            <div className="library-no-results"><span>⌕</span><strong>Nessuna ricetta trovata</strong><p>Prova a cambiare termini o filtri di ricerca.</p><button className="btn btn-secondary" onClick={() => setFilters(DEFAULT_FILTERS)}>Azzera filtri</button></div>
+          )
+        ) : (
+          <div className="recipe-grid library-recipe-grid">
+            {recipes.map(recipe => <RecipeCard key={recipe.id} recipe={recipe} onToggleStar={toggleStar}/>)}
+          </div>
+        )}
+      </section>
+      <footer className="library-footer"><span>HEIRLOOM DIGITAL</span><span>Un posto per le ricette che contano.</span><button type="button" onClick={handleExport}>Backup ↓</button></footer>
+      {toast && <Toast message={toast} onDone={() => setToast(null)}/>}
     </div>
   );
 }
