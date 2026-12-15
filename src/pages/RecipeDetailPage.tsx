@@ -5,10 +5,9 @@
 import { useState, useCallback, useMemo } from "react";
 import { useParams, useNavigate } from "react-router-dom";
 import { useRecipe, useRecipes } from "../hooks/useRecipes";
-import { useScaledIngredients } from "../hooks/useScaledIngredients";
 import { useShoppingList } from "../hooks/useShoppingList";
 import { usePersonalNote } from "../hooks/usePersonalNotes";
-import { clampServings, formatTime } from "../lib/scaling";
+import { formatTime, toDisplayQty } from "../lib/scaling";
 import { exportSingleRecipe } from "../lib/io";
 import { getLocalizedContent } from "../lib/recipeLocale";
 import type { Locale } from "../lib/recipeLocale";
@@ -152,6 +151,9 @@ export default function RecipeDetailPage() {
   const toast = useToast();
 
   const [servings,       setServings]       = useState<number | null>(null);
+  const [scaleIngredientId, setScaleIngredientId] = useState("");
+  const [availableIngredientQty, setAvailableIngredientQty] = useState("");
+  const [scaleFactorOverride, setScaleFactorOverride] = useState<number | null>(null);
   const [showDelete,     setShowDelete]      = useState(false);
   const [showAddList,    setShowAddList]     = useState(false);
   const [showNutrition,  setShowNutrition]  = useState(false);
@@ -159,9 +161,32 @@ export default function RecipeDetailPage() {
 
   const localized = useMemo(() => recipe ? getLocalizedContent(recipe, locale) : null, [recipe, locale]);
   const currentServings = servings ?? recipe?.yield ?? 4;
-  const scaled = useScaledIngredients(localized?.ingredients ?? [], recipe?.yield ?? 4, currentServings);
+  const scaleFactor = scaleFactorOverride ?? (currentServings / Math.max(1, recipe?.yield ?? 4));
+  const scaled = useMemo(() => (localized?.ingredients ?? []).map(ing => {
+    const qty = typeof ing.qty === "number" ? ing.qty * scaleFactor : ing.qty;
+    return { ...ing, qty, qtyDisplay: typeof qty === "string" ? qty : qty > 0 ? toDisplayQty(qty) : "" };
+  }), [localized, scaleFactor]);
   // Sempre dalla versione IT base (per nutrizione lingua-indipendente)
-  const baseScaled = useScaledIngredients(recipe?.ingredients ?? [], recipe?.yield ?? 4, currentServings);
+  const baseScaled = useMemo(() => (recipe?.ingredients ?? []).map(ing => {
+    const qty = typeof ing.qty === "number" ? ing.qty * scaleFactor : ing.qty;
+    return { ...ing, qty, qtyDisplay: typeof qty === "string" ? qty : qty > 0 ? toDisplayQty(qty) : "" };
+  }), [recipe, scaleFactor]);
+  const scalableIngredients = (recipe?.ingredients ?? []).filter(ing =>
+    typeof ing.qty === "number" && ing.qty > 0 && (ing.unit === "g" || ing.unit === "ml")
+  );
+  const selectedScaleIngredient = scalableIngredients.find(ing => ing.id === scaleIngredientId);
+  const scaledPortions = (recipe?.yield ?? 1) * scaleFactor;
+
+  const applyIngredientScale = () => {
+    const available = Number(availableIngredientQty.replace(",", "."));
+    const baseAmount = selectedScaleIngredient && typeof selectedScaleIngredient.qty === "number"
+      ? selectedScaleIngredient.qty : 0;
+    if (!selectedScaleIngredient || !Number.isFinite(available) || available <= 0 || baseAmount <= 0) {
+      toast.show("Inserisci una quantità disponibile valida.");
+      return;
+    }
+    setScaleFactorOverride(available / baseAmount);
+  };
   const scaledWithCheck = scaled.map((ing) => ({ ...ing, checked: checked[ing.id] ?? false }));
   const allChecked = scaledWithCheck.every((i) => i.checked);
 
@@ -210,8 +235,8 @@ export default function RecipeDetailPage() {
   const handleStartCooking = useCallback(async () => {
     if (!id) return;
     await markCooked(id).catch(() => {});
-    navigate(`/cucina/${id}?servings=${currentServings}`);
-  }, [id, navigate, currentServings, markCooked]);
+    navigate(`/cucina/${id}?servings=${scaleFactorOverride !== null ? Math.max(1, Math.round(scaledPortions)) : currentServings}${scaleFactorOverride !== null ? `&scale=${scaleFactorOverride}` : ""}`);
+  }, [id, navigate, currentServings, markCooked, scaleFactorOverride, scaledPortions]);
 
   if (loading) return (
     <div style={{ maxWidth: 760, margin: "0 auto", padding: "2rem 1rem" }}>
@@ -275,7 +300,29 @@ export default function RecipeDetailPage() {
       {/* ── Slider porzioni ──────────────────────────────────────────── */}
       <div className="card" style={{ padding: "1rem 1.25rem", marginBottom: "1.5rem" }}>
         <p style={{ margin: "0 0 0.75rem", fontSize: "0.7rem", fontWeight: 700, color: "var(--text-muted)", letterSpacing: "0.08em", textTransform: "uppercase" }}>{t("detail.servings")}</p>
-        <ServingsSlider value={currentServings} baseYield={recipe.yield} onChange={(n) => setServings(n)} max={20} />
+        <ServingsSlider value={currentServings} baseYield={recipe.yield} onChange={(n) => { setServings(n); setScaleFactorOverride(null); }} max={20} />
+        {scalableIngredients.length > 0 && (
+          <div className="scale-from-ingredient">
+            <div>
+              <strong>Hai una quantità limitata di un ingrediente?</strong>
+              <p>Indica quanto ne hai: ricalcolo tutte le dosi mantenendo le proporzioni della ricetta.</p>
+            </div>
+            <div className="scale-from-row">
+              <select className="input" value={scaleIngredientId} onChange={e => setScaleIngredientId(e.target.value)}>
+                <option value="">Scegli un ingrediente…</option>
+                {scalableIngredients.map(ing => <option key={ing.id} value={ing.id}>{ing.displayName} · {ing.qty} {ing.unit}</option>)}
+              </select>
+              <input className="input" type="number" min="0" step="any" value={availableIngredientQty} onChange={e => setAvailableIngredientQty(e.target.value)} placeholder={selectedScaleIngredient ? `Quantità in ${selectedScaleIngredient.unit}` : "Quantità"} />
+              <button type="button" className="btn btn-secondary" disabled={!selectedScaleIngredient || !availableIngredientQty} onClick={applyIngredientScale}>Ricalcola</button>
+            </div>
+            {scaleFactorOverride !== null && (
+              <div className="scale-from-result">
+                <span>Quantità ricalcolate a {Math.round(scaleFactorOverride * 100)}% · circa {scaledPortions.toLocaleString("it-IT", { maximumFractionDigits: 1 })} porzioni</span>
+                <button type="button" onClick={() => { setScaleFactorOverride(null); setAvailableIngredientQty(""); }}>Ripristina</button>
+              </div>
+            )}
+          </div>
+        )}
       </div>
 
       {/* ── Ingredienti ──────────────────────────────────────────────── */}
@@ -354,7 +401,7 @@ export default function RecipeDetailPage() {
       {toast.msg && <div className="toast" role="status">{toast.msg}</div>}
       {showDelete    && <DeleteModal onConfirm={handleDelete} onCancel={() => setShowDelete(false)} />}
       {showAddList   && <AddToListModal ingredients={scaledWithCheck} recipeTitle={localized.title} onClose={() => { setShowAddList(false); toast.show("🛒 " + (locale==="ja" ? "リストに追加しました" : "Aggiunto alla lista!")); }} />}
-      {showNutrition && <NutritionModal ingredients={baseScaled} servings={currentServings} onClose={() => setShowNutrition(false)} />}
+      {showNutrition && <NutritionModal ingredients={baseScaled} servings={scaledPortions} onClose={() => setShowNutrition(false)} />}
     </div>
   );
 }
