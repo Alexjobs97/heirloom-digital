@@ -40,6 +40,9 @@ function recipeMatchesTerm(r: Recipe, term: string): boolean {
   if (r.title.toLowerCase().includes(q)) return true;
   if (r.ja?.title?.toLowerCase().includes(q)) return true;
   if (r.tags.some((t) => t.toLowerCase().includes(q))) return true;
+  if (r.cuisine?.toLowerCase().includes(q)) return true;
+  if (r.dishType?.toLowerCase().includes(q)) return true;
+  if (r.difficulty?.toLowerCase().includes(q)) return true;
   if (r.ingredients.some((ing) =>
     ing.displayName.toLowerCase().includes(q) ||
     ing.canonicalId.toLowerCase().includes(q)
