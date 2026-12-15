@@ -99,6 +99,7 @@ function SyncIndicator({ status, lastSync, syncId, isEnabled, syncNow, errorMess
             {errorMessage && <p style={{ margin: 0, fontSize: "0.75rem", color: "var(--error)", background: "var(--error-bg)", padding: "0.35rem 0.5rem", borderRadius: 6 }}>{errorMessage}</p>}
             <div style={{ borderTop: "1px solid var(--border)", paddingTop: "0.7rem", display: "flex", flexDirection: "column", gap: "0.45rem" }}>
               <p style={{ margin: 0, fontSize: "0.72rem", fontWeight: 700, color: "var(--text-secondary)" }}>Il tuo Sync ID</p>
+              <p style={{ margin: 0, fontSize: "0.68rem", lineHeight: 1.45, color: "var(--text-muted)" }}>La sincronizzazione usa un archivio cloud anonimo, non un account con accesso privato. Non inserire password o informazioni sensibili: considera i dati online non riservati.</p>
               <div style={{ display: "flex", gap: "0.3rem" }}>
                 <code style={{ flex: 1, fontSize: "0.63rem", padding: "0.3rem 0.5rem", background: "var(--bg-page)", borderRadius: 6, border: "1px solid var(--border)", color: "var(--text-secondary)", wordBreak: "break-all", lineHeight: 1.5 }}>{syncId}</code>
                 <button onClick={copyId} style={{ background: "var(--brand-light)", border: "none", borderRadius: 6, cursor: "pointer", padding: "0.3rem 0.5rem", color: "var(--brand-dark)", fontSize: "0.72rem", fontWeight: 700, flexShrink: 0 }}>{copied ? "✓" : "Copia"}</button>
