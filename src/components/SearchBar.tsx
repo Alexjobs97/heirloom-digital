@@ -118,7 +118,7 @@ export default function SearchBar({ filters, onChange, allTags, totalCount }: Se
               paddingLeft: "2.5rem",
               paddingRight: filters.query ? "2.5rem" : "0.875rem",
             }}
-            aria-label="Cerca ricette"
+            aria-label="Cerca ricette per nome, ingrediente, cucina o tag"
           />
 
           {filters.query && (
@@ -142,7 +142,7 @@ export default function SearchBar({ filters, onChange, allTags, totalCount }: Se
           <p style={{ margin: 0, fontSize: "0.72rem", color: "var(--text-muted)", paddingLeft: "0.25rem", lineHeight: 1.55 }}>
             {locale === "ja"
               ? "例: たまご、牛乳 ー ほうれん草 (除外) ／ パスタ + リゾット (どちらか)"
-              : <><strong>AND</strong>: uova, riso &nbsp;·&nbsp; <strong>NOT</strong>: uova - spinaci &nbsp;·&nbsp; <strong>OR</strong>: pasta + riso, cipolla</>
+              : <><strong>AND</strong>: patate AND cipolla &nbsp;·&nbsp; <strong>OR</strong>: pasta OR riso &nbsp;·&nbsp; <strong>NOT</strong>: carne NOT manzo<br/>Puoi combinarli: (pasta OR riso) AND patate NOT carne.</>
             }
           </p>
         )}
