@@ -17,6 +17,7 @@ import RecipeDetailPage  from "./pages/RecipeDetailPage";
 import CookingModePage   from "./pages/CookingModePage";
 import ShoppingListPage   from "./pages/ShoppingListPage";
 import IngredientsDBPage from "./pages/IngredientsDBPage";
+import PantryPage from "./pages/PantryPage";
 import EditRecipePage    from "./pages/EditRecipePage";
 
 // ─── SVG icons ────────────────────────────────────────────────────────────────
@@ -165,6 +166,7 @@ function BottomNav() {
   const items = [
     { to: "/",            label: locale === "ja" ? "レシピ"   : "Ricette",     Icon: IconBook  },
     { to: "/lista",       label: locale === "ja" ? "買い物"   : "Lista",       Icon: IconCart  },
+    { to: "/dispensa",    label: locale === "ja" ? "食材"     : "Dispensa",    Icon: IconDB    },
     { to: "/ingredienti", label: locale === "ja" ? "栄養・DB" : "Nutrizione",  Icon: IconDB    },
   ];
 
@@ -222,6 +224,7 @@ function AppShell() {
 
   const handleChangeSyncId = useCallback((newId: string) => {
     saveSyncId(newId); setSyncId(newId);
+    window.dispatchEvent(new Event("heirloom-sync-id-change"));
     try { localStorage.removeItem("heirloom_last_sync"); localStorage.removeItem("heirloom_remote_updated"); } catch {}
   }, []);
 
@@ -242,6 +245,7 @@ function AppShell() {
           <Route path="/ricette/:id/modifica" element={<EditRecipePage />} />
           <Route path="/cucina/:id"           element={<CookingModePage />} />
           <Route path="/lista"               element={<ShoppingListPage />} />
+          <Route path="/dispensa"            element={<PantryPage />} />
           <Route path="/ingredienti"         element={<IngredientsDBPage />} />
           <Route path="*"                     element={<NotFound />} />
         </Routes>
