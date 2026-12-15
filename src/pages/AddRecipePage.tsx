@@ -20,108 +20,74 @@ function IconTrash() { return <svg viewBox="0 0 24 24" fill="none" stroke="curre
 function IconImage() { return <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" width="18" height="18"><rect x="3" y="3" width="18" height="18" rx="2"/><circle cx="8.5" cy="8.5" r="1.5"/><polyline points="21 15 16 10 5 21"/></svg>; }
 
 // ─── Paste Step ───────────────────────────────────────────────────────────────
-function PasteStep({ onAnalyze }: { onAnalyze: (text: string, source?: string) => void }) {
+function PasteStep({ onAnalyze }: { onAnalyze: (text: string) => void }) {
   const [text, setText] = useState("");
-  const [url, setUrl] = useState("");
   const [loading, setLoading] = useState(false);
-  const [urlLoading, setUrlLoading] = useState(false);
-  const [urlError, setUrlError] = useState("");
+  const [clipboardMessage, setClipboardMessage] = useState("");
   const { t } = useTranslation();
 
-  const handleUrlImport = async () => {
-    const value = url.trim();
-    if (!/^https?:\/\//i.test(value)) {
-      setUrlError("Inserisci un indirizzo web valido che inizi con https://");
-      return;
-    }
-    setUrlLoading(true);
-    setUrlError("");
+  const pasteFromClipboard = async () => {
     try {
-      // Jina Reader estrae il testo delle pagine pubbliche senza richiedere API key.
-      const response = await fetch(`https://r.jina.ai/${value}`, {
-        headers: { Accept: "text/plain" },
-      });
-      if (!response.ok) throw new Error(`Il sito non è riuscito a rispondere (HTTP ${response.status}).`);
-      const extracted = await response.text();
-      if (extracted.trim().length < 80) throw new Error("Non ho trovato abbastanza testo. Prova a copiare e incollare la ricetta.");
-      onAnalyze(extracted, value);
-    } catch (error) {
-      setUrlError(error instanceof Error ? error.message : "Importazione non riuscita.");
-    } finally {
-      setUrlLoading(false);
+      const pasted = await navigator.clipboard.readText();
+      if (pasted.trim()) {
+        setText(pasted);
+        setClipboardMessage("Testo incollato. Controlla ingredienti e passaggi prima di salvare.");
+      } else {
+        setClipboardMessage("Gli appunti sono vuoti.");
+      }
+    } catch {
+      setClipboardMessage("Il browser non consente l'accesso agli appunti: usa Incolla nel campo qui sotto.");
     }
   };
 
   const handleAnalyze = () => {
     if (!text.trim()) return;
     setLoading(true);
-    setTimeout(() => { onAnalyze(text); setLoading(false); }, 120);
+    window.setTimeout(() => {
+      onAnalyze(text);
+      setLoading(false);
+    }, 80);
   };
 
   return (
-    <div style={{ maxWidth: 680, margin: "0 auto", padding: "1.5rem 1rem 3rem" }}>
-      <h1 style={{ marginBottom: "0.35rem" }}>{t("add.title")}</h1>
-      <p style={{ color: "var(--text-muted)", marginBottom: "1.5rem", fontSize: "0.925rem", lineHeight: 1.6 }}>
-        Incolla una ricetta in qualsiasi formato. Supporta il formato bilingue Gemini con blocchi{" "}
-        <code style={{ background: "var(--brand-light)", padding: "0.1rem 0.35rem", borderRadius: 4, fontSize: "0.85em" }}>
-          === IT === / === JP ===
-        </code>
-      </p>
-      <div className="recipe-url-import">
-        <div>
-          <strong>Importa da un sito</strong>
-          <p>Incolla il link: proverò a estrarre il testo della ricetta, poi potrai correggere ogni campo.</p>
-        </div>
-        <div className="recipe-url-row">
-          <input className="input" type="url" value={url} onChange={e => setUrl(e.target.value)} placeholder="https://www.sito-di-ricette.it/…" />
-          <button type="button" className="btn btn-secondary" disabled={!url.trim() || urlLoading} onClick={() => void handleUrlImport()}>{urlLoading ? "Importazione…" : "Importa URL ↗"}</button>
-        </div>
-        {urlError && <p className="pantry-feedback error">{urlError}</p>}
-        <small>Il testo viene recuperato tramite Jina Reader (servizio esterno gratuito per uso base). Alcuni siti possono bloccare l'estrazione.</small>
+    <div className="recipe-import-page">
+      <div className="recipe-import-heading">
+        <span className="section-index">NUOVA RICETTA / IMPORTAZIONE</span>
+        <h1>Aggiungi una ricetta</h1>
+        <p>Incolla il testo originale. L'app propone una prima suddivisione in ingredienti e passaggi: controlla sempre il risultato prima di salvarlo.</p>
       </div>
-      <div style={{ display: "flex", flexDirection: "column", gap: "0.75rem" }}>
+      <section className="recipe-import-panel">
+        <div className="recipe-import-toolbar">
+          <div>
+            <strong>Testo della ricetta</strong>
+            <small>Puoi incollare anche una ricetta copiata da un sito o da un libro digitale.</small>
+          </div>
+          <button type="button" className="btn btn-secondary" onClick={() => void pasteFromClipboard()}>⌘ Incolla dagli appunti</button>
+        </div>
         <textarea
-          className="input"
-          placeholder={`Incolla qui la tua ricetta…
-Formato bilingue Gemini:
-=== IT ===
-🍽️  Ricetta …
-INGREDIENTI
-• 200 ml latte
-PROCEDIMENTO
-1. …
-=== JP ===
-🍽️  レシピ …`}
+          className="input recipe-import-textarea"
+          placeholder={`Incolla qui la ricetta…\n\nEsempio:\nTorta di mele\n\nIngredienti (per 6 persone):\n- 300 g farina\n- 3 uova\n- 150 g zucchero\n- 2 mele\n- 100 ml latte\n\nProcedimento:\n1. Preriscalda il forno a 180 °C.\n2. Mescola gli ingredienti…`}
           value={text}
-          onChange={(e) => setText(e.target.value)}
-          style={{ minHeight: 320, fontSize: "0.875rem", lineHeight: 1.7, fontFamily: "monospace" }}
+          onChange={event => { setText(event.target.value); setClipboardMessage(""); }}
           autoFocus
+          spellCheck
         />
-        <div style={{ display: "flex", gap: "0.625rem", justifyContent: "flex-end" }}>
-          {text && (
-            <button className="btn btn-ghost" onClick={() => setText("")}>
-              {t("add.paste.clear")}
+        <div className="recipe-import-footer">
+          <span>{text.trim() ? `${text.trim().split(/\\s+/).length} parole` : "Il testo resta nel tuo browser fino al salvataggio."}</span>
+          <div>
+            <button type="button" className="btn btn-ghost" onClick={() => { setText(""); setClipboardMessage(""); }} disabled={!text}>Svuota</button>
+            <button type="button" className="btn btn-primary" onClick={handleAnalyze} disabled={!text.trim() || loading}>
+              {loading ? "Analisi…" : "Analizza il testo ↗"}
             </button>
-          )}
-          <button
-            className="btn btn-primary"
-            onClick={handleAnalyze}
-            disabled={!text.trim() || loading}
-            style={{ gap: "0.4rem" }}
-          >
-            <IconWand />
-            {loading ? t("add.paste.analyzing") : t("add.paste.analyze")}
-          </button>
+          </div>
         </div>
+        {clipboardMessage && <p className="recipe-import-feedback">{clipboardMessage}</p>}
+      </section>
+      <div className="recipe-import-disclaimer">
+        <strong>Una nota sull'importazione</strong>
+        <p>Non recuperiamo automaticamente le pagine web: molti siti bloccano o rendono incompleta l'estrazione. Apri la ricetta, copia il testo e incollalo qui. Potrai correggere titolo, dosi e procedimento nella schermata successiva.</p>
       </div>
-      <div style={{
-        marginTop: "1.5rem", padding: "1rem",
-        background: "var(--brand-light)", borderRadius: "var(--radius-md)",
-        fontSize: "0.85rem", color: "var(--brand-dark)", lineHeight: 1.65,
-      }}>
-        <strong>Conversioni automatiche:</strong> 1 cup → 240 ml · 1 tbsp → 15 ml ·
-        1 tsp → 5 ml · 1 oz → 28 g · 1 lb → 454 g
-      </div>
+      <p className="recipe-import-conversions">Conversioni metriche: 1 cup ≈ 240 ml · 1 tbsp = 15 ml · 1 tsp = 5 ml · 1 oz ≈ 28 g.</p>
     </div>
   );
 }
@@ -456,9 +422,9 @@ export default function AddRecipePage() {
   const { saveRecipe } = useRecipes();
 
   const [importSource, setImportSource] = useState<string | undefined>();
-  const handleAnalyze = useCallback((text: string, source?: string) => {
+  const handleAnalyze = useCallback((text: string) => {
     setOriginalText(text);
-    setImportSource(source);
+    setImportSource(undefined);
     setParsed(parseRecipe(text));
   }, []);
 
