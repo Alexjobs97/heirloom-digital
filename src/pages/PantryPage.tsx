@@ -1,4 +1,4 @@
-import { useMemo, useState } from "react";
+import { useMemo, useState, type FormEvent } from "react";
 import { useNavigate } from "react-router-dom";
 import type { Ingredient } from "../types";
 import type { PantryLocation, PantryUnit } from "../hooks/usePantry";
@@ -72,7 +72,7 @@ export default function PantryPage() {
   const navigate = useNavigate();
   const {
     items, stapleItems, expiringItems, syncStatus, syncError, lastSync,
-    addItem, adjustQuantity, setQuantity, removeItem, setStaple, syncNow,
+    addItem, adjustQuantity, setQuantity: setPantryQuantity, removeItem, setStaple, syncNow,
   } = usePantry();
   const { allRecipes } = useRecipes();
   const { addManual } = useShoppingList();
@@ -110,7 +110,7 @@ export default function PantryPage() {
     return a.recipe.totalTime - b.recipe.totalTime;
   }).slice(0, 8), [allRecipes, items, activeStaples]);
 
-  const addOne = (event: React.FormEvent) => {
+  const addOne = (event: FormEvent) => {
     event.preventDefault();
     const cleanName = name.trim();
     const amount = Number(quantity.replace(",", "."));
@@ -227,7 +227,7 @@ export default function PantryPage() {
                       <small>{LOCATIONS.find(option => option.value === item.location)?.label}{item.expiresAt ? <> · <DateLabel value={item.expiresAt} /></> : null}</small>
                     </div>
                     <label className="pantry-quantity-control">
-                      <input aria-label={`Quantità ${item.name}`} type="number" min="0" step="any" value={item.quantity} onChange={event => setQuantityForItem(event.target.value, item.id, setQuantity, setItemQuantity => setQuantityForItemRef.current = setItemQuantity)} />
+                      <input aria-label={`Quantità ${item.name}`} type="number" min="0" step="any" value={item.quantity} onChange={event => setPantryQuantity(item.id, Math.max(0, Number(event.target.value) || 0))} />
                       <span>{item.unit}</span>
                     </label>
                     <div className="pantry-row-actions">
