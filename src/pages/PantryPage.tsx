@@ -1,4 +1,4 @@
-import { useMemo, useRef, useState } from "react";
+import { useMemo, useRef, useState, useEffect } from "react";
 import { useNavigate } from "react-router-dom";
 import type { PantryLocation, PantryUnit } from "../hooks/usePantry";
 import { usePantry, normalizeFoodName } from "../hooks/usePantry";
@@ -40,7 +40,7 @@ function parseReceiptText(text: string): Candidate[] {
         .replace(/^\d+\s+/, "")
         .trim();
       const qtyMatch = cleaned.match(/(?:^|\s)(\d+(?:[,.]\d+)?)\s*(kg|g|ml|cl|l|pz|pezzi?)\b/i);
-      const quantity = qtyMatch ? Number(qtyMatch[1].replace(",", ".")) : 1;
+      const quantity = qtyMatch ? Number(qtyMatch[1].replace(",", ".")) * (unitRaw === "cl" ? 10 : 1) : 1;
       const unitRaw = qtyMatch?.[2].toLowerCase();
       const unit: PantryUnit = unitRaw === "cl" ? "ml"
         : unitRaw === "pezzo" || unitRaw === "pezzi" ? "pz"
@@ -111,6 +111,11 @@ export default function PantryPage() {
   const [showReceipt, setShowReceipt] = useState(false);
   const [showFridge, setShowFridge] = useState(false);
   const [toast, setToast] = useState("");
+
+  useEffect(() => {
+    if (!fridgePhoto) return;
+    return () => URL.revokeObjectURL(fridgePhoto);
+  }, [fridgePhoto]);
 
   const visibleItems = useMemo(() =>
     items.filter(item => filter === "tutti" || item.location === filter)
