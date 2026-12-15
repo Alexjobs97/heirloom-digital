@@ -212,8 +212,8 @@ export function parseSearchQuery(raw: string): ParsedQuery {
     .replace(/[()]/g, " ")
     .replace(/\bAND\b/gi, ",")
     .replace(/\bOR\b/gi, " + ")
-    .replace(/\bNOT\\s+/gi, " NOT ")
-    .replace(/\\s+-\\s+/g, " NOT ");
+    .replace(/\bNOT\s+/gi, " NOT ")
+    .replace(/\s+-\s+/g, " NOT ");
 
   const addPositive = (value: string) => {
     const cleaned = value.trim().replace(/^[-–+]\s*/, "").replace(/\s+/g, " ");
