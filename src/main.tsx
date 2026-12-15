@@ -8,8 +8,11 @@ import ErrorBoundary from "./components/ErrorBoundary";
 // :root è dark by default. Aggiunge .light se l'utente ha scelto day mode.
 try {
   const saved = localStorage.getItem("heirloom_dark");
-  if (saved === "false") {
+  // L'interfaccia chiara è il default; il tema scuro viene applicato solo se scelto.
+  if (saved !== "true") {
     document.documentElement.classList.add("light");
+  } else {
+    document.documentElement.classList.remove("light");
   }
   // Rimuovi la vecchia classe "dark" se presente da versioni precedenti
   document.documentElement.classList.remove("dark");
