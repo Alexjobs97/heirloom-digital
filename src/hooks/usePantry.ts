@@ -1,6 +1,7 @@
 import { useState, useEffect, useCallback, useRef } from "react";
 import type { Ingredient } from "../types";
 import { SUPABASE_URL, SUPABASE_ANON_KEY, SYNC_ENABLED, getSyncId } from "../lib/supabase";
+import { canonicalFoodId, sameFood, normalizeFoodName } from "../lib/pantryMatching";
 
 export type PantryUnit = "g" | "kg" | "ml" | "l" | "pz";
 export type PantryLocation = "frigo" | "dispensa" | "freezer";
@@ -15,11 +16,19 @@ export interface PantryItem {
   expiresAt?: string;
   updatedAt: string;
   deletedAt?: string;
+  isStaple?: boolean;
 }
 
 const LOCAL_KEY = "heirloom_pantry_v1";
 const REMOTE_SUFFIX = ":pantry-v1";
 const BASE = SUPABASE_URL + "/rest/v1";
+export const DEFAULT_STAPLES = [
+  { id: "water", name: "Acqua" },
+  { id: "salt", name: "Sale" },
+  { id: "black_pepper", name: "Pepe nero" },
+  { id: "sugar", name: "Zucchero" },
+  { id: "flour", name: "Farina" },
+] as const;
 
 function uuid(): string {
   return typeof crypto !== "undefined" && crypto.randomUUID
@@ -30,18 +39,32 @@ function uuid(): string {
       });
 }
 
-export function normalizeFoodName(value: string): string {
-  return value.toLocaleLowerCase("it-IT")
-    .normalize("NFD").replace(/[\u0300-\u036f]/g, "")
-    .replace(/[^a-z0-9]+/g, " ").trim();
+export { normalizeFoodName };
+
+function defaultStapleItems(): PantryItem[] {
+  const now = new Date().toISOString();
+  return DEFAULT_STAPLES.map(staple => ({
+    id: `staple:${staple.id}`,
+    name: staple.name,
+    canonicalId: staple.id,
+    quantity: 0,
+    unit: "pz" as const,
+    location: "dispensa" as const,
+    updatedAt: now,
+    isStaple: true,
+  }));
 }
 
 function loadLocal(): PantryItem[] {
   try {
-    const parsed = JSON.parse(localStorage.getItem(LOCAL_KEY) ?? "[]");
-    return Array.isArray(parsed) ? parsed : [];
+    const raw = localStorage.getItem(LOCAL_KEY);
+    if (!raw) return defaultStapleItems();
+    const parsed = JSON.parse(raw);
+    const saved = Array.isArray(parsed) ? parsed as PantryItem[] : [];
+    const savedIds = new Set(saved.map(item => item.id));
+    return [...saved, ...defaultStapleItems().filter(item => !savedIds.has(item.id))];
   } catch {
-    return [];
+    return defaultStapleItems();
   }
 }
 
@@ -86,11 +109,7 @@ async function pushRemote(syncId: string, items: PantryItem[]): Promise<void> {
   const response = await fetch(`${BASE}/shopping_lists`, {
     method: "POST",
     headers: { ...headers(), Prefer: "resolution=merge-duplicates,return=minimal" },
-    body: JSON.stringify({
-      sync_id: remoteId,
-      items,
-      updated_at: new Date().toISOString(),
-    }),
+    body: JSON.stringify({ sync_id: remoteId, items, updated_at: new Date().toISOString() }),
   });
   if (!response.ok) throw new Error(`Salvataggio cloud non riuscito (${response.status})`);
 }
@@ -105,11 +124,7 @@ function asNumber(value: number | string): number | null {
 }
 
 function ingredientMatch(item: PantryItem, ingredient: Ingredient): boolean {
-  const id = (ingredient.canonicalId ?? "").toLowerCase();
-  if (id && item.canonicalId && id === item.canonicalId) return true;
-  const a = normalizeFoodName(item.name);
-  const b = normalizeFoodName(ingredient.displayName);
-  return !!a && !!b && (a === b || a.includes(b) || b.includes(a));
+  return sameFood(item.name, item.canonicalId, ingredient.displayName, ingredient.canonicalId);
 }
 
 export function usePantry() {
@@ -141,8 +156,7 @@ export function usePantry() {
     setSyncError(null);
     try {
       const remote = await fetchRemote(syncId);
-      const local = itemsRef.current;
-      const merged = mergeItems(local, remote ?? []);
+      const merged = mergeItems(itemsRef.current, remote ?? []);
       replaceItems(merged);
       if (remote !== null || merged.length > 0) await pushRemote(syncId, merged);
       const now = new Date().toISOString();
@@ -173,6 +187,7 @@ export function usePantry() {
     return () => {
       window.clearInterval(interval);
       document.removeEventListener("visibilitychange", onVisible);
+      if (pushTimer.current) clearTimeout(pushTimer.current);
     };
   }, [refresh]);
 
@@ -197,7 +212,7 @@ export function usePantry() {
         setSyncStatus("error");
         setSyncError(error instanceof Error ? error.message : "Errore di sincronizzazione");
       }
-    }, 1200);
+    }, 900);
   }, [syncId, replaceItems]);
 
   const addItem = useCallback((input: {
@@ -206,12 +221,12 @@ export function usePantry() {
   }) => {
     const name = input.name.trim();
     if (!name) return;
-    const canonicalId = normalizeFoodName(name);
+    const canonicalId = canonicalFoodId(name);
     const now = new Date().toISOString();
     const current = itemsRef.current;
     const existing = current.find(item =>
-      !item.deletedAt &&
-      item.canonicalId === canonicalId &&
+      !item.deletedAt && !item.isStaple &&
+      canonicalFoodId(item.name, item.canonicalId) === canonicalId &&
       item.location === input.location &&
       item.unit === input.unit
     );
@@ -219,6 +234,8 @@ export function usePantry() {
     if (existing) {
       next = current.map(item => item.id === existing.id ? {
         ...item,
+        name,
+        canonicalId,
         quantity: Math.max(0, item.quantity) + Math.max(0, input.quantity),
         expiresAt: input.expiresAt || item.expiresAt,
         updatedAt: now,
@@ -238,9 +255,38 @@ export function usePantry() {
     persist(next);
   }, [persist]);
 
+  const setStaple = useCallback((canonicalId: string, enabled: boolean) => {
+    const staple = DEFAULT_STAPLES.find(item => item.id === canonicalId);
+    if (!staple) return;
+    const id = `staple:${canonicalId}`;
+    const now = new Date().toISOString();
+    const current = itemsRef.current.filter(item => item.id !== id);
+    const next = enabled ? [...current, {
+      id,
+      name: staple.name,
+      canonicalId,
+      quantity: 0,
+      unit: "pz" as const,
+      location: "dispensa" as const,
+      updatedAt: now,
+      isStaple: true,
+    }] : [...current, {
+      id,
+      name: staple.name,
+      canonicalId,
+      quantity: 0,
+      unit: "pz" as const,
+      location: "dispensa" as const,
+      updatedAt: now,
+      deletedAt: now,
+      isStaple: true,
+    }];
+    persist(next);
+  }, [persist]);
+
   const adjustQuantity = useCallback((id: string, delta: number) => {
     const now = new Date().toISOString();
-    persist(itemsRef.current.map(item => item.id === id && !item.deletedAt
+    persist(itemsRef.current.map(item => item.id === id && !item.deletedAt && !item.isStaple
       ? { ...item, quantity: Math.max(0, item.quantity + delta), updatedAt: now }
       : item
     ));
@@ -248,7 +294,7 @@ export function usePantry() {
 
   const setQuantity = useCallback((id: string, quantity: number) => {
     const now = new Date().toISOString();
-    persist(itemsRef.current.map(item => item.id === id && !item.deletedAt
+    persist(itemsRef.current.map(item => item.id === id && !item.deletedAt && !item.isStaple
       ? { ...item, quantity: Math.max(0, quantity), updatedAt: now }
       : item
     ));
@@ -268,14 +314,14 @@ export function usePantry() {
     for (const ingredient of ingredients) {
       const amount = asNumber(ingredient.qty);
       if (amount === null || amount <= 0) continue;
+      const canonical = canonicalFoodId(ingredient.displayName, ingredient.canonicalId);
+      if (DEFAULT_STAPLES.some(staple => staple.id === canonical) &&
+          next.some(item => item.isStaple && !item.deletedAt && item.canonicalId === canonical)) continue;
 
-      // Calcola le quantità base nell'unità dell'ingrediente e distribuisce
-      // il consumo tra frigo, dispensa e freezer se lo stesso alimento è in più posti.
       let remaining = amount * servingsFactor;
       const candidates = next.filter(item =>
-        !item.deletedAt && item.quantity > 0 && ingredientMatch(item, ingredient)
+        !item.deletedAt && !item.isStaple && item.quantity > 0 && ingredientMatch(item, ingredient)
       );
-
       for (const candidate of candidates) {
         if (remaining <= 0) break;
         let factor = 1;
@@ -285,20 +331,20 @@ export function usePantry() {
         else if (ingredient.unit === "ml" && candidate.unit !== "ml" && candidate.unit !== "l") continue;
         else if (!ingredient.unit && candidate.unit !== "pz") continue;
 
-        const availableInRecipeUnit = candidate.quantity * factor;
-        const consumedInRecipeUnit = Math.min(remaining, availableInRecipeUnit);
-        const consumedInPantryUnit = consumedInRecipeUnit / factor;
+        const available = candidate.quantity * factor;
+        const consumed = Math.min(remaining, available);
         next = next.map(item => item.id === candidate.id
-          ? { ...item, quantity: Math.max(0, item.quantity - consumedInPantryUnit), updatedAt: now }
+          ? { ...item, quantity: Math.max(0, item.quantity - consumed / factor), updatedAt: now }
           : item
         );
-        remaining -= consumedInRecipeUnit;
+        remaining -= consumed;
       }
     }
     if (next.some((item, index) => item !== itemsRef.current[index])) persist(next);
   }, [persist]);
 
-  const activeItems = items.filter(item => !item.deletedAt);
+  const activeItems = items.filter(item => !item.deletedAt && !item.isStaple);
+  const stapleItems = items.filter(item => item.isStaple && !item.deletedAt);
   const lowItems = activeItems.filter(item => item.quantity <= 0);
   const expiringItems = activeItems
     .filter(item => item.expiresAt && item.quantity > 0)
@@ -310,12 +356,14 @@ export function usePantry() {
 
   return {
     items: activeItems,
+    stapleItems,
     lowItems,
     expiringItems,
     syncStatus,
     syncError,
     lastSync,
     addItem,
+    setStaple,
     adjustQuantity,
     setQuantity,
     removeItem,
