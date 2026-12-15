@@ -14,6 +14,7 @@ import type { Locale } from "../lib/recipeLocale";
 import TimerButton from "../components/TimerButton";
 import { useTranslation } from "../i18n/useTranslation";
 import { useLang } from "../i18n/LangContext";
+import { usePantry } from "../hooks/usePantry";
 
 function IconBack()  { return <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" width="20" height="20"><polyline points="15 18 9 12 15 6"/></svg>; }
 function IconCheck() { return <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" width="20" height="20"><polyline points="20 6 9 17 4 12"/></svg>; }
@@ -92,6 +93,8 @@ export default function CookingModePage() {
 
   const { recipe, loading } = useRecipe(id);
   const { markCooked }      = useRecipes();
+  const { consumeIngredients } = usePantry();
+  const finishedRef = useRef(false);
   const qsServings = parseInt(searchParams.get("servings") ?? "0") || null;
 
   const [phase,    setPhase]    = useState<"modal" | "cooking" | "done">("modal");
@@ -129,7 +132,13 @@ export default function CookingModePage() {
   }
   function goPrev() { if (step > 0) setStep((s) => s - 1); }
   async function handleFinish() {
+    if (finishedRef.current) return;
+    finishedRef.current = true;
     playRecipeComplete();
+    if (recipe) {
+      // La dispensa viene aggiornata una volta sola, usando le porzioni scelte.
+      consumeIngredients(recipe.ingredients, servings / Math.max(1, recipe.yield));
+    }
     if (id) await markCooked(id).catch(() => {});
     setPhase("done");
   }
