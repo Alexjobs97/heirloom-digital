@@ -177,6 +177,9 @@ export default function EditRecipePage() {
   const [yield_,   setYield]    = useState(4);
   const [time,     setTime]     = useState(0);
   const [tags,     setTags]     = useState("");
+  const [cuisine, setCuisine] = useState("");
+  const [dishType, setDishType] = useState("");
+  const [difficulty, setDifficulty] = useState<Recipe["difficulty"]>("facile");
   const [notes,    setNotes]    = useState("");
   const [source,   setSource]   = useState("");
   const [coverImg, setCoverImg] = useState<string | undefined>(undefined);
@@ -191,6 +194,9 @@ export default function EditRecipePage() {
       setYield(recipe.yield);
       setTime(recipe.totalTime);
       setTags(recipe.tags.join(", "));
+      setCuisine(recipe.cuisine ?? "");
+      setDishType(recipe.dishType ?? "");
+      setDifficulty(recipe.difficulty ?? "facile");
       setNotes(recipe.notes ?? "");
       setSource(recipe.source ?? "");
       setCoverImg(recipe.coverImage); // Ora non si perde più!
@@ -217,6 +223,9 @@ export default function EditRecipePage() {
         yield:       Math.max(1, yield_),
         totalTime:   Math.max(0, time),
         tags:        tags.split(",").map((tg) => tg.trim()).filter(Boolean),
+        cuisine: cuisine.trim() || undefined,
+        dishType: dishType.trim() || undefined,
+        difficulty: difficulty || undefined,
         notes:       notes.trim() || undefined,
         source:      source.trim() || undefined,
         coverImage:  coverImg,
@@ -231,7 +240,7 @@ export default function EditRecipePage() {
     } finally {
       setSaving(false);
     }
-  }, [recipe, title, yield_, time, tags, notes, source, coverImg, steps, ingredients, updateRecipe, navigate]);
+  }, [recipe, title, yield_, time, tags, cuisine, dishType, difficulty, notes, source, coverImg, steps, ingredients, updateRecipe, navigate]);
 
   if (loading || !recipe) {
     return (
@@ -293,6 +302,11 @@ export default function EditRecipePage() {
               <input className="input" type="number" min={0} value={time}
                 onChange={(e) => setTime(parseInt(e.target.value) || 0)} />
             </div>
+          </div>
+          <div className="recipe-meta-grid">
+            <div><label>Cucina</label><input className="input" value={cuisine} onChange={e => setCuisine(e.target.value)} placeholder="Es. italiana, giapponese…" /></div>
+            <div><label>Tipo di piatto</label><select className="input" value={dishType} onChange={e => setDishType(e.target.value)}><option value="">Da definire</option>{["antipasto","primo","secondo","contorno","dolce","pasta","riso","zuppa","torta","pane","salsa","bevanda"].map(x => <option key={x} value={x}>{x[0].toUpperCase()+x.slice(1)}</option>)}</select></div>
+            <div><label>Difficoltà</label><select className="input" value={difficulty ?? "facile"} onChange={e => setDifficulty(e.target.value as Recipe["difficulty"])}><option value="facile">Facile</option><option value="media">Media</option><option value="impegnativa">Impegnativa</option></select></div>
           </div>
           <div>
             <label>{t("review.field.tags")}</label>
